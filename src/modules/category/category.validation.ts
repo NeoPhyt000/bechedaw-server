@@ -7,7 +7,10 @@ export const createCategorySchema = z.object({
     .trim()
     .min(5, "Description must be at least 5 characters")
     .max(200, "Description is too long"),
-  image: z.url({ protocol: /^https?$/, message: "Enter a valid image link" }),
+  // The website can only show images from these two places.
+  image: z
+    .string("Image is required")
+    .regex(/^https:\/\/(i\.ibb\.co|images\.unsplash\.com)\/\S+$/, "Upload the image again"),
   isActive: z.boolean("isActive must be true or false").optional(),
 });
 
