@@ -1,7 +1,9 @@
+import { toNodeHandler } from "better-auth/node";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
+import { auth } from "./lib/auth.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import routes from "./routes/index.js";
 
@@ -9,8 +11,11 @@ const app = express();
 
 app.use(helmet());
 app.use(cors({ origin: env.clientUrl, credentials: true }));
-app.use(express.json());
 
+// BetterAuth reads the request body itself, so it must come before express.json().
+app.all("/api/auth/{*path}", toNodeHandler(auth));
+
+app.use(express.json());
 app.use("/api/v1", routes);
 
 // These two must stay last.
