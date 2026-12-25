@@ -1,4 +1,5 @@
 import { Router } from "express";
+import categoryRoutes from "../modules/category/category.routes.js";
 import userRoutes from "../modules/user/user.routes.js";
 
 const router = Router();
@@ -9,5 +10,6 @@ router.get("/health", (req, res) => {
 });
 
 router.use("/users", userRoutes);
+router.use("/categories", categoryRoutes);
 
 export default router;
