@@ -51,7 +51,7 @@ export async function updateCategory(id: ObjectId, input: UpdateCategoryInput) {
 }
 
 export async function deleteCategory(id: ObjectId) {
-  const listing = await db.collection("listings").findOne({ categoryId: id });
+  const listing = await db.collection("listings").findOne({ categoryId: id, deletedAt: null });
   if (listing) {
     throw new AppError(409, "This category has listings, so it cannot be deleted. Turn it off instead.");
   }
