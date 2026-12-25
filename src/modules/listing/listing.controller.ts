@@ -2,11 +2,24 @@ import type { Request, Response } from "express";
 import { AppError } from "../../lib/AppError.js";
 import { toObjectId } from "../../lib/toObjectId.js";
 import * as listingService from "./listing.service.js";
+import { searchSchema } from "./listing.search.js";
 import { listingStatusSchema } from "./listing.validation.js";
 
 // "req.user!" is safe in this file: verifyToken always runs before those functions.
 
+// Checks the search options in the URL, like ?search=iphone&maxPrice=30000&page=2
+function readSearchQuery(req: Request) {
+  const result = searchSchema.safeParse(req.query);
+  if (!result.success) throw new AppError(400, result.error.issues[0].message);
+  return result.data;
+}
+
 // ---------- Public ----------
+
+export async function getListings(req: Request, res: Response) {
+  const result = await listingService.searchListings(readSearchQuery(req), "approved");
+  res.json({ success: true, data: result });
+}
 
 export async function getFeaturedListings(req: Request, res: Response) {
   const listings = await listingService.findFeaturedListings();
@@ -52,8 +65,8 @@ export async function getAllListings(req: Request, res: Response) {
   const status = listingStatusSchema.safeParse(req.query.status);
   if (!status.success) throw new AppError(400, "Unknown listing status.");
 
-  const listings = await listingService.findAllListings(status.data);
-  res.json({ success: true, data: listings });
+  const result = await listingService.searchListings(readSearchQuery(req), status.data);
+  res.json({ success: true, data: result });
 }
 
 export async function reviewListing(req: Request, res: Response) {

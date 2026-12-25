@@ -29,6 +29,7 @@ router.patch("/:id", sellerOnly, validateBody(updateListingSchema), listing.upda
 router.delete("/:id", sellerOnly, listing.deleteMyListing);
 
 // Public. "/:id" stays last, or it would also match "/featured" and "/mine".
+router.get("/", listing.getListings);
 router.get("/featured", listing.getFeaturedListings);
 router.get("/:id", listing.getListing);
 
