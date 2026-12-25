@@ -1,7 +1,8 @@
-import { ObjectId, type Filter } from "mongodb";
+import { ObjectId, type Filter, type Sort } from "mongodb";
 import { db } from "../../config/db.js";
 import { AppError } from "../../lib/AppError.js";
 import type { Category } from "../category/category.types.js";
+import { buildSearchFilter, sortOptions, type SearchQuery } from "./listing.search.js";
 import type { Listing, ListingStatus } from "./listing.types.js";
 import type { CreateListingInput, UpdateListingInput } from "./listing.validation.js";
 
@@ -10,17 +11,20 @@ const listings = db.collection<Listing>("listings");
 // Indexes make the most common searches fast.
 export async function createListingIndexes() {
   await listings.createIndex({ status: 1, createdAt: -1 });
+  await listings.createIndex({ status: 1, price: 1 });
+  await listings.createIndex({ status: 1, views: -1 });
   await listings.createIndex({ sellerId: 1, createdAt: -1 });
   await listings.createIndex({ categoryId: 1 });
 }
 
 // Finds listings and adds the category name and the seller's public details.
 // The seller's email and phone are never included.
-function findWithDetails(filter: Filter<Listing>, limit = 100) {
+function findWithDetails(filter: Filter<Listing>, limit = 100, skip = 0, sort: Sort = sortOptions.newest) {
   return listings
     .aggregate([
       { $match: { ...filter, deletedAt: null } },
-      { $sort: { createdAt: -1 } },
+      { $sort: sort },
+      { $skip: skip },
       { $limit: limit },
       {
         $lookup: {
@@ -50,6 +54,28 @@ function findWithDetails(filter: Filter<Listing>, limit = 100) {
 async function checkCategory(categoryId: ObjectId) {
   const category = await db.collection<Category>("categories").findOne({ _id: categoryId, isActive: true });
   if (!category) throw new AppError(400, "This category is not available. Choose another one.");
+}
+
+// Searches listings and returns one page. The admin can search every status.
+export async function searchListings(query: SearchQuery, status?: ListingStatus) {
+  const filter = buildSearchFilter(query);
+  if (status) filter.status = status;
+
+  const skip = (query.page - 1) * query.limit;
+  const [items, total] = await Promise.all([
+    findWithDetails(filter, query.limit, skip, sortOptions[query.sort]),
+    listings.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+    },
+  };
 }
 
 // ---------- Public ----------
@@ -131,10 +157,6 @@ export async function updateListing(id: ObjectId, sellerId: ObjectId, input: Upd
 }
 
 // ---------- Admin ----------
-
-export function findAllListings(status?: ListingStatus) {
-  return findWithDetails(status ? { status } : {});
-}
 
 export async function reviewListing(id: ObjectId, status: "approved" | "rejected") {
   const listing = await listings.findOneAndUpdate(
