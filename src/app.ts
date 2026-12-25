@@ -9,6 +9,9 @@ import routes from "./routes/index.js";
 
 const app = express();
 
+// The Next.js website forwards requests to us, so read the real visitor IP from its header.
+app.set("trust proxy", 1);
+
 app.use(helmet());
 app.use(cors({ origin: env.clientUrl, credentials: true }));
 
