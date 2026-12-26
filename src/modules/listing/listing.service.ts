@@ -2,6 +2,7 @@ import { ObjectId, type Filter, type Sort } from "mongodb";
 import { db } from "../../config/db.js";
 import { AppError } from "../../lib/AppError.js";
 import type { Category } from "../category/category.types.js";
+import type { User } from "../user/user.types.js";
 import { buildSearchFilter, sortOptions, type SearchQuery } from "./listing.search.js";
 import type { Listing, ListingStatus } from "./listing.types.js";
 import type { CreateListingInput, UpdateListingInput } from "./listing.validation.js";
@@ -158,7 +159,18 @@ export async function updateListing(id: ObjectId, sellerId: ObjectId, input: Upd
 
 // ---------- Admin ----------
 
+// A listing can go live only while its seller is approved and not banned.
+async function checkSeller(listingId: ObjectId) {
+  const listing = await listings.findOne({ _id: listingId });
+  const seller = await db
+    .collection<User>("users")
+    .findOne({ _id: listing?.sellerId, sellerStatus: "approved", isBanned: false });
+  if (listing && !seller) throw new AppError(409, "This seller is not approved, so the listing cannot go live.");
+}
+
 export async function reviewListing(id: ObjectId, status: "approved" | "rejected") {
+  if (status === "approved") await checkSeller(id);
+
   const listing = await listings.findOneAndUpdate(
     { _id: id, deletedAt: null, status: { $ne: "sold" } },
     { $set: { status, updatedAt: new Date() } },

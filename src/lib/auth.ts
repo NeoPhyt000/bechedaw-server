@@ -5,6 +5,7 @@ import { jwt } from "better-auth/plugins";
 import { ObjectId } from "mongodb";
 import { client, db } from "../config/db.js";
 import { env } from "../config/env.js";
+import { createApplication } from "../modules/seller/seller.service.js";
 import type { User } from "../modules/user/user.types.js";
 import { registerSchema } from "../modules/user/user.validation.js";
 
@@ -63,6 +64,11 @@ export const auth = betterAuth({
           if (!wantsToSell) return;
 
           return { data: { ...user, role: "seller", sellerStatus: "pending" } };
+        },
+        // Every new seller also gets an application, so the admin sees them in one list.
+        after: async (user) => {
+          if (user.role !== "seller") return;
+          await createApplication(new ObjectId(user.id), { businessName: "", businessDescription: "" });
         },
       },
     },

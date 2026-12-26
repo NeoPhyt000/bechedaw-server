@@ -1,6 +1,7 @@
 import { Router } from "express";
 import categoryRoutes from "../modules/category/category.routes.js";
 import listingRoutes from "../modules/listing/listing.routes.js";
+import sellerRoutes from "../modules/seller/seller.routes.js";
 import uploadRoutes from "../modules/upload/upload.routes.js";
 import userRoutes from "../modules/user/user.routes.js";
 
@@ -14,6 +15,7 @@ router.get("/health", (req, res) => {
 router.use("/users", userRoutes);
 router.use("/categories", categoryRoutes);
 router.use("/listings", listingRoutes);
+router.use("/sellers", sellerRoutes);
 router.use("/uploads", uploadRoutes);
 
 export default router;

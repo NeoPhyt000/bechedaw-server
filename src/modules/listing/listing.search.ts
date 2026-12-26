@@ -1,5 +1,6 @@
 import { ObjectId, type Filter, type Sort } from "mongodb";
 import { z } from "zod";
+import { contains } from "../../lib/contains.js";
 import type { Listing } from "./listing.types.js";
 
 // "?minPrice=" arrives as an empty text, so treat it as not sent.
@@ -42,12 +43,6 @@ export const sortOptions: Record<SearchQuery["sort"], Sort> = {
   "price-high": { price: -1, _id: -1 },
   popular: { views: -1, _id: -1 },
 };
-
-// Matches text anywhere, ignoring upper and lower case.
-// Characters like "(" have a special meaning in a regex, so they are escaped first.
-function contains(value: string) {
-  return { $regex: value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
-}
 
 // Turns the search options into one MongoDB filter.
 export function buildSearchFilter(query: SearchQuery) {
