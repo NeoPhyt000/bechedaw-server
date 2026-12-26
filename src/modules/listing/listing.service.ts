@@ -84,14 +84,14 @@ export function findFeaturedListings() {
   return findWithDetails({ status: "approved", isFeatured: true }, 8);
 }
 
-export async function viewListing(id: ObjectId) {
-  const filter: Filter<Listing> = { _id: id, status: { $in: ["approved", "sold"] }, deletedAt: null };
-
-  const result = await listings.updateOne(filter, { $inc: { views: 1 } });
-  if (result.matchedCount === 0) throw new AppError(404, "Listing not found.");
-
-  const [listing] = await findWithDetails(filter, 1);
+export async function findPublicListing(id: ObjectId) {
+  const [listing] = await findWithDetails({ _id: id, status: { $in: ["approved", "sold"] } }, 1);
+  if (!listing) throw new AppError(404, "Listing not found.");
   return listing;
+}
+
+export async function addView(id: ObjectId) {
+  await listings.updateOne({ _id: id, status: "approved", deletedAt: null }, { $inc: { views: 1 } });
 }
 
 // ---------- Seller ----------

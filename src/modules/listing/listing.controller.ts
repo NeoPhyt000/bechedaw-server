@@ -27,8 +27,14 @@ export async function getFeaturedListings(req: Request, res: Response) {
 }
 
 export async function getListing(req: Request, res: Response) {
-  const listing = await listingService.viewListing(toObjectId(req.params.id));
+  const listing = await listingService.findPublicListing(toObjectId(req.params.id));
   res.json({ success: true, data: listing });
+}
+
+// Separate from getListing, because browsers can load a page early without showing it.
+export async function addView(req: Request, res: Response) {
+  await listingService.addView(toObjectId(req.params.id));
+  res.json({ success: true });
 }
 
 // ---------- Seller ----------

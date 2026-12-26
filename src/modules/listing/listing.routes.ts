@@ -32,5 +32,6 @@ router.delete("/:id", sellerOnly, listing.deleteMyListing);
 router.get("/", listing.getListings);
 router.get("/featured", listing.getFeaturedListings);
 router.get("/:id", listing.getListing);
+router.post("/:id/view", listing.addView);
 
 export default router;
