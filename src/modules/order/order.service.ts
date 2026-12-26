@@ -1,10 +1,15 @@
-import type { ObjectId } from "mongodb";
+import { ObjectId, type Filter } from "mongodb";
 import { db } from "../../config/db.js";
 import { AppError } from "../../lib/AppError.js";
+import { contains } from "../../lib/contains.js";
 import { closeOpenPayments } from "../payment/payment.service.js";
+import type { User } from "../user/user.types.js";
 import type { Order, OrderStatus } from "./order.types.js";
+import type { OrderQuery } from "./order.validation.js";
 
 const orders = db.collection<Order>("orders");
+
+const PAGE_SIZE = 20;
 
 export async function createOrderIndexes() {
   // A buyer can have only one unpaid order for the same listing.
@@ -17,15 +22,16 @@ export async function createOrderIndexes() {
 }
 
 // Finds orders and adds the listing, the buyer, the seller, the payment and the review.
-// "filter" always has a buyerId or a sellerId, so nobody can read the orders of other people.
-function findWithDetails(filter: object) {
+// For buyers and sellers, "filter" must have their own id, so they cannot read the orders of other people.
+function findWithDetails(filter: Filter<Order>, limit = 100, skip = 0) {
   const person = [{ $project: { name: 1, businessName: 1, profileImage: 1, createdAt: 1 } }];
 
   return orders
     .aggregate([
       { $match: filter },
       { $sort: { createdAt: -1 } },
-      { $limit: 100 },
+      { $skip: skip },
+      { $limit: limit },
       {
         $lookup: {
           from: "listings",
@@ -110,6 +116,15 @@ export async function cancelOrder(id: ObjectId, buyerId: ObjectId) {
   return changeStatus({ _id: id, buyerId }, "pending", "cancelled");
 }
 
+// Works once per order, and only after the buyer has paid.
+export async function requestRefund(id: ObjectId, buyerId: ObjectId, reason: string) {
+  const order = await orders.findOneAndUpdate(
+    { _id: id, buyerId, paymentStatus: "paid", refundRequest: { $exists: false } },
+    { $set: { refundRequest: { reason, status: "pending", createdAt: new Date() }, updatedAt: new Date() } }
+  );
+  if (!order) throw new AppError(409, "You cannot ask for a refund for this order.");
+}
+
 // ---------- Seller ----------
 
 // Sellers see an order only after the buyer has paid.
@@ -120,4 +135,55 @@ export function findSellerSales(sellerId: ObjectId) {
 export function updateSaleStatus(id: ObjectId, sellerId: ObjectId, status: "shipped" | "delivered") {
   const from = status === "shipped" ? "confirmed" : "shipped";
   return changeStatus({ _id: id, sellerId }, from, status);
+}
+
+// ---------- Admin ----------
+
+// The search text is an order id, or the name or email of a buyer or seller.
+async function findBySearch(search: string): Promise<Filter<Order>> {
+  if (ObjectId.isValid(search) && search.length === 24) return { _id: new ObjectId(search) };
+
+  const people = await db
+    .collection<User>("users")
+    .find({ $or: [{ name: contains(search) }, { email: contains(search) }] }, { projection: { _id: 1 } })
+    .limit(500)
+    .toArray();
+  const ids = people.map((person) => person._id);
+  return { $or: [{ buyerId: { $in: ids } }, { sellerId: { $in: ids } }] };
+}
+
+export async function findAllOrders(query: OrderQuery) {
+  const filter: Filter<Order> = query.search ? await findBySearch(query.search) : {};
+  if (query.status) filter.status = query.status;
+  if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+  if (query.refund) filter["refundRequest.status"] = "pending";
+
+  // The dates are days in Bangladesh, which is 6 hours ahead of UTC.
+  const dates: { $gte?: Date; $lte?: Date } = {};
+  if (query.from) dates.$gte = new Date(`${query.from}T00:00:00.000+06:00`);
+  if (query.to) dates.$lte = new Date(`${query.to}T23:59:59.999+06:00`);
+  if (query.from || query.to) filter.createdAt = dates;
+
+  const [items, total] = await Promise.all([
+    findWithDetails(filter, PAGE_SIZE, (query.page - 1) * PAGE_SIZE),
+    orders.countDocuments(filter),
+  ]);
+  return {
+    items,
+    pagination: { page: query.page, limit: PAGE_SIZE, total, totalPages: Math.ceil(total / PAGE_SIZE) },
+  };
+}
+
+export async function findAnyOrder(id: ObjectId) {
+  const [order] = await findWithDetails({ _id: id });
+  if (!order) throw new AppError(404, "Order not found.");
+  return order;
+}
+
+export async function declineRefund(id: ObjectId) {
+  const result = await orders.updateOne(
+    { _id: id, "refundRequest.status": "pending" },
+    { $set: { "refundRequest.status": "declined", updatedAt: new Date() } }
+  );
+  if (result.matchedCount === 0) throw new AppError(404, "This order has no open refund request.");
 }

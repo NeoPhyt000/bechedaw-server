@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
+import { AppError } from "../../lib/AppError.js";
 import { toObjectId } from "../../lib/toObjectId.js";
 import * as orderService from "./order.service.js";
+import { orderQuerySchema } from "./order.validation.js";
 
 // "req.user!" is safe in this file: verifyToken always runs before these functions.
 
@@ -26,6 +28,11 @@ export async function cancelOrder(req: Request, res: Response) {
   res.json({ success: true, message: "Order cancelled.", data: order });
 }
 
+export async function requestRefund(req: Request, res: Response) {
+  await orderService.requestRefund(toObjectId(req.params.id), req.user!._id, req.body.reason);
+  res.json({ success: true, message: "Refund request sent." });
+}
+
 // ---------- Seller ----------
 
 export async function getMySales(req: Request, res: Response) {
@@ -36,4 +43,24 @@ export async function getMySales(req: Request, res: Response) {
 export async function updateSaleStatus(req: Request, res: Response) {
   const order = await orderService.updateSaleStatus(toObjectId(req.params.id), req.user!._id, req.body.status);
   res.json({ success: true, message: `Order ${order.status}.`, data: order });
+}
+
+// ---------- Admin ----------
+
+export async function getAllOrders(req: Request, res: Response) {
+  const query = orderQuerySchema.safeParse(req.query);
+  if (!query.success) throw new AppError(400, query.error.issues[0].message);
+
+  const result = await orderService.findAllOrders(query.data);
+  res.json({ success: true, data: result });
+}
+
+export async function getAnyOrder(req: Request, res: Response) {
+  const order = await orderService.findAnyOrder(toObjectId(req.params.id));
+  res.json({ success: true, data: order });
+}
+
+export async function declineRefund(req: Request, res: Response) {
+  await orderService.declineRefund(toObjectId(req.params.id));
+  res.json({ success: true, message: "Refund request declined." });
 }

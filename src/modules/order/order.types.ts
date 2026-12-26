@@ -6,6 +6,9 @@ export type OrderPaymentStatus = "unpaid" | "paid" | "failed" | "refunded";
 
 export type ShippingAddress = { name: string; phone: string; address: string };
 
+// A buyer can ask once for their money back. The admin approves or declines it.
+export type RefundRequest = { reason: string; status: "pending" | "approved" | "declined"; createdAt: Date };
+
 // One document in the "orders" collection.
 export type Order = {
   _id: ObjectId;
@@ -16,6 +19,7 @@ export type Order = {
   status: OrderStatus;
   paymentStatus: OrderPaymentStatus;
   shippingAddress: ShippingAddress;
+  refundRequest?: RefundRequest;
   history: { status: OrderStatus; date: Date }[]; // every status change, for the order timeline
   createdAt: Date;
   updatedAt: Date;

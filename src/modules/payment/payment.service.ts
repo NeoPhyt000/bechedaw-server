@@ -1,19 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { MongoServerError, ObjectId } from "mongodb";
+import { MongoServerError, ObjectId, type Filter } from "mongodb";
 import type Stripe from "stripe";
 import { client, db } from "../../config/db.js";
 import { env } from "../../config/env.js";
 import { AppError } from "../../lib/AppError.js";
+import { contains } from "../../lib/contains.js";
 import { stripe } from "../../lib/stripe.js";
 import type { Listing } from "../listing/listing.types.js";
 import type { Order } from "../order/order.types.js";
 import type { User } from "../user/user.types.js";
 import type { Payment } from "./payment.types.js";
-import type { CheckoutInput } from "./payment.validation.js";
+import type { CheckoutInput, PaymentQuery } from "./payment.validation.js";
 
 const payments = db.collection<Payment>("payments");
 const orders = db.collection<Order>("orders");
 const listings = db.collection<Listing>("listings");
+
+const PAGE_SIZE = 20;
 
 export async function createPaymentIndexes() {
   await payments.createIndex({ transactionId: 1 }, { unique: true });
@@ -252,4 +255,90 @@ export async function handleWebhook(body: Buffer, signature: string) {
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.expired") {
     await confirmPayment(event.data.object.id);
   }
+}
+
+// ---------- Admin ----------
+
+// Sends the full amount back to the buyer's card, then updates our database.
+export async function refundOrder(orderId: ObjectId) {
+  const payment = await payments.findOne({ orderId, status: "paid" });
+  if (!payment) throw new AppError(409, "This order has no payment to refund.");
+
+  // With the same idempotencyKey, Stripe never refunds the same payment twice.
+  const refund = await stripe.refunds.create(
+    { payment_intent: payment.gatewayResponse.paymentIntentId! },
+    { idempotencyKey: `refund-${payment.transactionId}` }
+  );
+
+  const updatedAt = new Date();
+  await client.withSession((dbSession) =>
+    dbSession.withTransaction(async () => {
+      const options = { session: dbSession };
+
+      await payments.updateOne(
+        { _id: payment._id },
+        { $set: { status: "refunded", "gatewayResponse.refundId": refund.id } },
+        options
+      );
+      // Without returnDocument we get the order as it was before the refund.
+      const oldOrder = await orders.findOneAndUpdate(
+        { _id: orderId, paymentStatus: "paid" },
+        {
+          $set: { status: "refunded", paymentStatus: "refunded", updatedAt },
+          $push: { history: { status: "refunded", date: updatedAt } },
+        },
+        options
+      );
+      if (oldOrder?.refundRequest) {
+        await orders.updateOne({ _id: orderId }, { $set: { "refundRequest.status": "approved" } }, options);
+      }
+      // The seller still has the product, so the listing can go live again after a new approval.
+      if (oldOrder?.status === "confirmed") {
+        await listings.updateOne(
+          { _id: oldOrder.listingId, status: "sold" },
+          { $set: { status: "pending", updatedAt } },
+          options
+        );
+      }
+    })
+  );
+}
+
+// Every payment with its buyer and seller, and the money totals of the whole platform.
+export async function findAllPayments({ search, status, page }: PaymentQuery) {
+  const filter: Filter<Payment> = {};
+  if (status) filter.status = status;
+  if (search) {
+    const isOrderId = /^[0-9a-f]{24}$/i.test(search);
+    if (isOrderId) filter.orderId = new ObjectId(search);
+    else filter.transactionId = contains(search);
+  }
+  const person = [{ $project: { name: 1 } }];
+
+  const [items, total, totals] = await Promise.all([
+    payments
+      .aggregate([
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: (page - 1) * PAGE_SIZE },
+        { $limit: PAGE_SIZE },
+        { $unset: "gatewayResponse" },
+        { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "order" } },
+        { $set: { order: { $first: "$order" } } },
+        { $lookup: { from: "users", localField: "order.buyerId", foreignField: "_id", pipeline: person, as: "buyer" } },
+        { $lookup: { from: "users", localField: "order.sellerId", foreignField: "_id", pipeline: person, as: "seller" } },
+        { $set: { buyer: { $first: "$buyer" }, seller: { $first: "$seller" } } },
+        { $unset: "order" },
+      ])
+      .toArray(),
+    payments.countDocuments(filter),
+    payments.aggregate([{ $group: { _id: "$status", amount: { $sum: "$amount" } } }]).toArray(),
+  ]);
+
+  const getTotal = (name: string) => totals.find((item) => item._id === name)?.amount ?? 0;
+  return {
+    items,
+    totals: { revenue: getTotal("paid"), refunded: getTotal("refunded") },
+    pagination: { page, limit: PAGE_SIZE, total, totalPages: Math.ceil(total / PAGE_SIZE) },
+  };
 }

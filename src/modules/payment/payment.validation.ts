@@ -18,3 +18,12 @@ export const checkoutSchema = z.object({
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+
+// The options in the URL of the admin list, like ?search=BD-3F2A&status=paid&page=2
+export const paymentQuerySchema = z.object({
+  search: z.string("Send this option only once").trim().max(100, "Search text is too long").optional(),
+  status: z.enum(["pending", "paid", "failed", "refunded"], "Unknown payment status").optional(),
+  page: z.coerce.number("Page must be a number").int().min(1).max(10000).default(1),
+});
+
+export type PaymentQuery = z.infer<typeof paymentQuerySchema>;
