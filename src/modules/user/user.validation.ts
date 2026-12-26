@@ -27,3 +27,16 @@ export const updateProfileSchema = z.object({
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const banSchema = z.object({
+  isBanned: z.boolean("isBanned must be true or false"),
+});
+
+// The options in the URL of the admin list, like ?search=rahim&status=banned&page=2
+export const userQuerySchema = z.object({
+  search: z.string("Send this option only once").trim().max(100, "Search text is too long").optional(),
+  status: z.enum(["active", "banned"], "Unknown account status").optional(),
+  page: z.coerce.number("Page must be a number").int().min(1).max(10000).default(1),
+});
+
+export type UserQuery = z.infer<typeof userQuerySchema>;

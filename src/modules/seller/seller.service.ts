@@ -137,6 +137,18 @@ export async function reviewSeller(userId: ObjectId, status: "approved" | "rejec
   if (status === "rejected") await hideListings(userId);
 }
 
+// Makes a buyer an approved seller, even when they never applied.
+export async function promoteToSeller(userId: ObjectId, adminId: ObjectId) {
+  const user = await users.findOneAndUpdate(
+    { _id: userId, role: "user", isBanned: false },
+    { $set: { role: "seller", sellerStatus: "approved", updatedAt: new Date() } }
+  );
+  if (!user) throw new AppError(409, "Only an active buyer account can be promoted.");
+
+  // If they did apply, this also approves the application and saves the business name.
+  await reviewSeller(userId, "approved", adminId);
+}
+
 // Takes a seller's active listings off the marketplace. The admin must approve them again.
 export async function hideListings(sellerId: ObjectId) {
   await db
