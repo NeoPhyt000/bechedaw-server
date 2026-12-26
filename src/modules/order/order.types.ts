@@ -16,6 +16,7 @@ export type Order = {
   status: OrderStatus;
   paymentStatus: OrderPaymentStatus;
   shippingAddress: ShippingAddress;
+  history: { status: OrderStatus; date: Date }[]; // every status change, for the order timeline
   createdAt: Date;
   updatedAt: Date;
 };
