@@ -1,6 +1,8 @@
 import { Router } from "express";
 import categoryRoutes from "../modules/category/category.routes.js";
 import listingRoutes from "../modules/listing/listing.routes.js";
+import orderRoutes from "../modules/order/order.routes.js";
+import paymentRoutes from "../modules/payment/payment.routes.js";
 import sellerRoutes from "../modules/seller/seller.routes.js";
 import uploadRoutes from "../modules/upload/upload.routes.js";
 import userRoutes from "../modules/user/user.routes.js";
@@ -16,6 +18,8 @@ router.use("/users", userRoutes);
 router.use("/categories", categoryRoutes);
 router.use("/listings", listingRoutes);
 router.use("/sellers", sellerRoutes);
+router.use("/orders", orderRoutes);
+router.use("/payments", paymentRoutes);
 router.use("/uploads", uploadRoutes);
 
 export default router;

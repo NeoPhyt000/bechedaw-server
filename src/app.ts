@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { env } from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
+import { stripeWebhook } from "./modules/payment/payment.controller.js";
 import routes from "./routes/index.js";
 
 const app = express();
@@ -17,6 +18,9 @@ app.use(cors({ origin: env.clientUrl, credentials: true }));
 
 // BetterAuth reads the request body itself, so it must come before express.json().
 app.all("/api/auth/{*path}", toNodeHandler(auth));
+
+// Stripe signs the raw body, so this route must also come before express.json().
+app.post("/api/v1/payments/webhook", express.raw({ type: "application/json" }), stripeWebhook);
 
 app.use(express.json());
 app.use("/api/v1", routes);
