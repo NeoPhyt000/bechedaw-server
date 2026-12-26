@@ -5,6 +5,7 @@ import { createCategoryIndexes } from "./modules/category/category.service.js";
 import { createListingIndexes } from "./modules/listing/listing.service.js";
 import { createOrderIndexes } from "./modules/order/order.service.js";
 import { createPaymentIndexes } from "./modules/payment/payment.service.js";
+import { createReviewIndexes } from "./modules/review/review.service.js";
 import { createSellerIndexes } from "./modules/seller/seller.service.js";
 
 await connectToDatabase();
@@ -12,6 +13,7 @@ await createCategoryIndexes();
 await createListingIndexes();
 await createOrderIndexes();
 await createPaymentIndexes();
+await createReviewIndexes();
 await createSellerIndexes();
 
 app.listen(env.port, () => {

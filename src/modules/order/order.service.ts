@@ -16,7 +16,7 @@ export async function createOrderIndexes() {
   await orders.createIndex({ sellerId: 1, createdAt: -1 });
 }
 
-// Finds orders and adds the listing, the buyer, the seller and the payment.
+// Finds orders and adds the listing, the buyer, the seller, the payment and the review.
 // "filter" always has a buyerId or a sellerId, so nobody can read the orders of other people.
 function findWithDetails(filter: object) {
   const person = [{ $project: { name: 1, businessName: 1, profileImage: 1, createdAt: 1 } }];
@@ -49,6 +49,15 @@ function findWithDetails(filter: object) {
           as: "payment",
         },
       },
+      {
+        $lookup: {
+          from: "reviews",
+          localField: "_id",
+          foreignField: "orderId",
+          pipeline: [{ $project: { rating: 1, comment: 1, isRemoved: 1, createdAt: 1 } }],
+          as: "review",
+        },
+      },
       // $lookup gives an array with one item, so take that item out.
       {
         $set: {
@@ -56,6 +65,7 @@ function findWithDetails(filter: object) {
           buyer: { $first: "$buyer" },
           seller: { $first: "$seller" },
           payment: { $first: "$payment" },
+          review: { $first: "$review" },
         },
       },
     ])
