@@ -11,17 +11,20 @@ export const readImage = multer({
 }).single("image");
 
 // The first bytes of a file show its real type. A file name can lie, these cannot.
-function isImage(file: Buffer) {
+function getImageType(file: Buffer) {
   const start = file.toString("latin1", 0, 12);
-  const isJpg = start.startsWith("\xFF\xD8\xFF");
-  const isPng = start.startsWith("\x89PNG");
-  const isWebp = start.startsWith("RIFF") && start.endsWith("WEBP");
-  return isJpg || isPng || isWebp;
+  if (start.startsWith("\xFF\xD8\xFF")) return "image/jpeg";
+  if (start.startsWith("\x89PNG")) return "image/png";
+  if (start.startsWith("RIFF") && start.endsWith("WEBP")) return "image/webp";
+  return null;
 }
 
 // Use after readImage.
 export function checkImage(req: Request, res: Response, next: NextFunction) {
   if (!req.file) throw new AppError(400, "Choose an image to upload.");
-  if (!isImage(req.file.buffer)) throw new AppError(400, "Only JPG, PNG and WEBP images are allowed.");
+
+  const type = getImageType(req.file.buffer);
+  if (!type) throw new AppError(400, "Only JPG, PNG and WEBP images are allowed.");
+  req.file.mimetype = type; // replace the type the browser claimed with the real one
   next();
 }
