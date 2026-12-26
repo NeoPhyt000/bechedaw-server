@@ -11,3 +11,19 @@ export const registerSchema = z.object({
   image: z.url({ protocol: /^https?$/, message: "Enter a valid image link" }),
   accountType: z.enum(["buy", "sell"], "Choose Buy or Sell"),
 });
+
+export const updateProfileSchema = z.object({
+  name: registerSchema.shape.name,
+  profileImage: registerSchema.shape.image,
+  // Phone and address can be left empty.
+  phone: z
+    .string()
+    .trim()
+    .regex(/^((\+?88)?01[3-9]\d{8})?$/, "Enter a valid Bangladeshi phone number"),
+  address: z.string().trim().max(200, "Address is too long"),
+  // Only sellers send these two.
+  businessName: z.string().trim().max(80, "Business name is too long").optional(),
+  businessDescription: z.string().trim().max(1000, "Business description is too long").optional(),
+});
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
