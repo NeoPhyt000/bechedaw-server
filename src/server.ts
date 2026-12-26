@@ -3,11 +3,15 @@ import { connectToDatabase } from "./config/db.js";
 import { env } from "./config/env.js";
 import { createCategoryIndexes } from "./modules/category/category.service.js";
 import { createListingIndexes } from "./modules/listing/listing.service.js";
+import { createOrderIndexes } from "./modules/order/order.service.js";
+import { createPaymentIndexes } from "./modules/payment/payment.service.js";
 import { createSellerIndexes } from "./modules/seller/seller.service.js";
 
 await connectToDatabase();
 await createCategoryIndexes();
 await createListingIndexes();
+await createOrderIndexes();
+await createPaymentIndexes();
 await createSellerIndexes();
 
 app.listen(env.port, () => {

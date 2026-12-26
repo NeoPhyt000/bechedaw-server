@@ -20,4 +20,6 @@ export const env = {
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
   imgbbApiKey: required("IMGBB_API_KEY"),
+  stripeSecretKey: required("STRIPE_SECRET_KEY"),
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
 };
