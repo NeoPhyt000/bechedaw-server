@@ -35,7 +35,7 @@ async function findListingToBuy(listingId: ObjectId, buyer: User) {
 }
 
 // The buyer may have opened the Stripe page before. Close it, so only the newest one can be paid.
-async function closeOldPayments(orderId: ObjectId) {
+export async function closeOpenPayments(orderId: ObjectId) {
   const oldPayments = await payments.find({ orderId, status: "pending" }).toArray();
 
   for (const payment of oldPayments) {
@@ -62,7 +62,7 @@ async function saveOrder(listing: Listing, buyer: User, input: CheckoutInput) {
           shippingAddress: input.shippingAddress,
           updatedAt: now,
         },
-        $setOnInsert: { createdAt: now },
+        $setOnInsert: { createdAt: now, history: [{ status: "pending", date: now }] },
       },
       { upsert: true, returnDocument: "after" }
     );
@@ -81,7 +81,7 @@ export async function startCheckout(buyer: User, input: CheckoutInput) {
   const listing = await findListingToBuy(new ObjectId(input.listingId), buyer);
 
   const oldOrder = await orders.findOne({ buyerId: buyer._id, listingId: listing._id, status: "pending" });
-  if (oldOrder) await closeOldPayments(oldOrder._id);
+  if (oldOrder) await closeOpenPayments(oldOrder._id);
 
   const order = await saveOrder(listing, buyer, input);
   const transactionId = `BD-${randomUUID().toUpperCase()}`;
@@ -141,7 +141,10 @@ async function completeOrder(payment: Payment, gatewayResponse: Payment["gateway
 
       const order = await orders.findOneAndUpdate(
         { _id: payment.orderId, status: "pending" },
-        { $set: { status: "confirmed", paymentStatus: "paid", updatedAt } },
+        {
+          $set: { status: "confirmed", paymentStatus: "paid", updatedAt },
+          $push: { history: { status: "confirmed", date: updatedAt } },
+        },
         options
       );
       const listing = await listings.updateOne(
@@ -171,9 +174,13 @@ async function refundUnavailable(payment: Payment, gatewayResponse: Payment["gat
     { _id: payment._id, status: "pending" },
     { $set: { status: "refunded", gatewayResponse: { ...gatewayResponse, refundId: refund.id } } }
   );
+  const updatedAt = new Date();
   await orders.updateOne(
     { _id: payment.orderId, status: "pending" },
-    { $set: { status: "refunded", paymentStatus: "refunded", updatedAt: new Date() } }
+    {
+      $set: { status: "refunded", paymentStatus: "refunded", updatedAt },
+      $push: { history: { status: "refunded", date: updatedAt } },
+    }
   );
 }
 
