@@ -6,6 +6,15 @@ import { env } from "../config/env.js";
 import { auth } from "../lib/auth.js";
 import type { User } from "../modules/user/user.types.js";
 
+// Tells TypeScript that a request can have "user". verifyToken sets it below.
+declare global {
+  namespace Express {
+    interface Request {
+      user?: User;
+    }
+  }
+}
+
 // Returns the user id from a valid token, or null for a fake or expired token.
 async function getUserId(token: string) {
   const publicKeys = createLocalJWKSet(await auth.api.getJwks());

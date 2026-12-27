@@ -39,6 +39,10 @@ export const auth = betterAuth({
       businessDescription: { type: "string", input: false, required: false },
     },
   },
+  // BetterAuth limits requests on the live website, which protects the login from password guessing.
+  // Our Next.js server asks for these two on every page, for all visitors together, so they have no limit.
+  rateLimit: { customRules: { "/get-session": false, "/token": false } },
+
   session: { modelName: "sessions" },
   account: { modelName: "accounts" },
   verification: { modelName: "verifications" },
