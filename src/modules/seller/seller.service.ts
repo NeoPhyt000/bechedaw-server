@@ -3,6 +3,7 @@ import { db } from "../../config/db.js";
 import { AppError } from "../../lib/AppError.js";
 import { contains } from "../../lib/contains.js";
 import type { Listing } from "../listing/listing.types.js";
+import { notify } from "../notification/notification.service.js";
 import type { SellerStatus, User } from "../user/user.types.js";
 import type { SellerApplication } from "./seller.types.js";
 import type { ApplicationInput, SellerQuery } from "./seller.validation.js";
@@ -135,17 +136,46 @@ export async function reviewSeller(userId: ObjectId, status: "approved" | "rejec
   );
 
   if (status === "rejected") await hideListings(userId);
+
+  // Pressing the same button twice must not send a second notification.
+  if (application || user.sellerStatus !== status) await notifyDecision(user, status);
+}
+
+// Tells the person what the admin decided. "user" is the account as it was before the decision.
+async function notifyDecision(user: User, status: "approved" | "rejected") {
+  if (status === "approved") {
+    await notify({
+      userId: user._id,
+      title: "You are now a seller",
+      message: "Your seller application was approved. You can add your first listing.",
+      link: "/dashboard/seller",
+    });
+  } else if (user.sellerStatus === "approved") {
+    await notify({
+      userId: user._id,
+      title: "Seller account suspended",
+      message: "You cannot sell right now, and your listings are hidden. Contact us if you have a question.",
+      link: "/dashboard/seller",
+    });
+  } else {
+    await notify({
+      userId: user._id,
+      title: "Seller application rejected",
+      message: "Your seller application was not approved. You can still buy on Bechedaw.",
+      link: user.role === "seller" ? "/dashboard/seller" : "/dashboard/user/become-seller",
+    });
+  }
 }
 
 // Makes a buyer an approved seller, even when they never applied.
 export async function promoteToSeller(userId: ObjectId, adminId: ObjectId) {
   const user = await users.findOneAndUpdate(
     { _id: userId, role: "user", isBanned: false },
-    { $set: { role: "seller", sellerStatus: "approved", updatedAt: new Date() } }
+    { $set: { role: "seller", sellerStatus: "pending", updatedAt: new Date() } }
   );
   if (!user) throw new AppError(409, "Only an active buyer account can be promoted.");
 
-  // If they did apply, this also approves the application and saves the business name.
+  // This approves the new seller and tells them. If they did apply, it also approves that application.
   await reviewSeller(userId, "approved", adminId);
 }
 

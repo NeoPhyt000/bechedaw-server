@@ -7,6 +7,7 @@ import { AppError } from "../../lib/AppError.js";
 import { contains } from "../../lib/contains.js";
 import { stripe } from "../../lib/stripe.js";
 import type { Listing } from "../listing/listing.types.js";
+import { notify } from "../notification/notification.service.js";
 import type { Order } from "../order/order.types.js";
 import type { User } from "../user/user.types.js";
 import type { Payment } from "./payment.types.js";
@@ -125,7 +126,7 @@ export async function startCheckout(buyer: User, input: CheckoutInput) {
 
 // ---------- Step 2: Stripe says the buyer is finished, so we check it ourselves ----------
 
-// Saves the payment, the order and the listing together: either all three change or none of them.
+// Saves the payment, the order, the listing and the notifications together: either all of them or none.
 // Returns false when somebody else bought the product first.
 async function completeOrder(payment: Payment, gatewayResponse: Payment["gatewayResponse"]) {
   const updatedAt = new Date();
@@ -150,16 +151,35 @@ async function completeOrder(payment: Payment, gatewayResponse: Payment["gateway
         },
         options
       );
-      const listing = await listings.updateOne(
+      const listing = await listings.findOneAndUpdate(
         { _id: order?.listingId, status: "approved", deletedAt: null },
         { $set: { status: "sold", isFeatured: false, updatedAt } },
         options
       );
 
-      if (!order || listing.matchedCount === 0) {
+      if (!order || !listing) {
         await dbSession.abortTransaction(); // undo everything above
         return false;
       }
+
+      await notify(
+        {
+          userId: order.sellerId,
+          title: "New order",
+          message: `"${listing.title}" was sold and paid for. Please ship it to the buyer.`,
+          link: "/dashboard/seller/sales",
+        },
+        dbSession
+      );
+      await notify(
+        {
+          userId: order.buyerId,
+          title: "Payment successful",
+          message: `Your payment for "${listing.title}" was received, and the order is confirmed.`,
+          link: `/payment/${order._id}`,
+        },
+        dbSession
+      );
       return true;
     })
   );

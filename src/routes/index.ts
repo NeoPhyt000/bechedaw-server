@@ -2,6 +2,7 @@ import { Router } from "express";
 import assistantRoutes from "../modules/assistant/assistant.routes.js";
 import categoryRoutes from "../modules/category/category.routes.js";
 import listingRoutes from "../modules/listing/listing.routes.js";
+import notificationRoutes from "../modules/notification/notification.routes.js";
 import orderRoutes from "../modules/order/order.routes.js";
 import paymentRoutes from "../modules/payment/payment.routes.js";
 import reviewRoutes from "../modules/review/review.routes.js";
@@ -25,6 +26,7 @@ router.use("/orders", orderRoutes);
 router.use("/payments", paymentRoutes);
 router.use("/reviews", reviewRoutes);
 router.use("/stats", statsRoutes);
+router.use("/notifications", notificationRoutes);
 router.use("/uploads", uploadRoutes);
 router.use("/assistant", assistantRoutes);
 

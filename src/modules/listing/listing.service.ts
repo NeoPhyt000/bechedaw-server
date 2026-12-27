@@ -2,6 +2,7 @@ import { ObjectId, type Filter, type Sort } from "mongodb";
 import { db } from "../../config/db.js";
 import { AppError } from "../../lib/AppError.js";
 import type { Category } from "../category/category.types.js";
+import { notify } from "../notification/notification.service.js";
 import type { User } from "../user/user.types.js";
 import { buildSearchFilter, sortOptions, type SearchQuery } from "./listing.search.js";
 import type { Listing, ListingStatus } from "./listing.types.js";
@@ -176,13 +177,26 @@ async function checkSeller(listingId: ObjectId) {
 export async function reviewListing(id: ObjectId, status: "approved" | "rejected") {
   if (status === "approved") await checkSeller(id);
 
-  const listing = await listings.findOneAndUpdate(
+  // "before" gives the old listing, so we can see if the status really changed.
+  const oldListing = await listings.findOneAndUpdate(
     { _id: id, deletedAt: null, status: { $ne: "sold" } },
     { $set: { status, updatedAt: new Date() } },
-    { returnDocument: "after" }
+    { returnDocument: "before" }
   );
-  if (!listing) throw new AppError(404, "Listing not found, or it is already sold.");
-  return listing;
+  if (!oldListing) throw new AppError(404, "Listing not found, or it is already sold.");
+
+  if (oldListing.status !== status) {
+    await notify({
+      userId: oldListing.sellerId,
+      title: `Listing ${status}`,
+      message:
+        status === "approved"
+          ? `"${oldListing.title}" is now live on Bechedaw.`
+          : `"${oldListing.title}" was not approved. You can edit it and send it again.`,
+      link: "/dashboard/seller/listings",
+    });
+  }
+  return { ...oldListing, status };
 }
 
 export async function featureListing(id: ObjectId, isFeatured: boolean) {
