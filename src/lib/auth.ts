@@ -75,9 +75,11 @@ export const auth = betterAuth({
     session: {
       create: {
         // Banned users cannot log in.
-        before: async (session) => {
+        before: async (session, ctx) => {
           const user = await db.collection<User>("users").findOne({ _id: new ObjectId(session.userId) });
           if (user?.isBanned) {
+            // After a Google login the browser is on our API address, so send it back to the login page.
+            if (ctx?.path?.startsWith("/callback")) throw ctx.redirect(`${env.clientUrl}/login?error=banned`);
             throw new APIError("FORBIDDEN", { message: "Your account has been banned." });
           }
         },
