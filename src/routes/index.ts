@@ -5,6 +5,7 @@ import orderRoutes from "../modules/order/order.routes.js";
 import paymentRoutes from "../modules/payment/payment.routes.js";
 import reviewRoutes from "../modules/review/review.routes.js";
 import sellerRoutes from "../modules/seller/seller.routes.js";
+import statsRoutes from "../modules/stats/stats.routes.js";
 import uploadRoutes from "../modules/upload/upload.routes.js";
 import userRoutes from "../modules/user/user.routes.js";
 
@@ -22,6 +23,7 @@ router.use("/sellers", sellerRoutes);
 router.use("/orders", orderRoutes);
 router.use("/payments", paymentRoutes);
 router.use("/reviews", reviewRoutes);
+router.use("/stats", statsRoutes);
 router.use("/uploads", uploadRoutes);
 
 export default router;

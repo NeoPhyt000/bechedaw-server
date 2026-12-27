@@ -95,8 +95,8 @@ async function changeStatus(filter: Partial<Order>, from: OrderStatus, to: Order
 
 // ---------- Buyer ----------
 
-export function findBuyerOrders(buyerId: ObjectId) {
-  return findWithDetails({ buyerId });
+export function findBuyerOrders(buyerId: ObjectId, limit?: number) {
+  return findWithDetails({ buyerId }, limit);
 }
 
 export async function findBuyerOrder(id: ObjectId, buyerId: ObjectId) {
@@ -128,8 +128,8 @@ export async function requestRefund(id: ObjectId, buyerId: ObjectId, reason: str
 // ---------- Seller ----------
 
 // Sellers see an order only after the buyer has paid.
-export function findSellerSales(sellerId: ObjectId) {
-  return findWithDetails({ sellerId, paymentStatus: { $in: ["paid", "refunded"] } });
+export function findSellerSales(sellerId: ObjectId, limit?: number) {
+  return findWithDetails({ sellerId, paymentStatus: { $in: ["paid", "refunded"] } }, limit);
 }
 
 export function updateSaleStatus(id: ObjectId, sellerId: ObjectId, status: "shipped" | "delivered") {

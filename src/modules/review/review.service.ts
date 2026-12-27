@@ -75,8 +75,8 @@ export async function findSellerReviews(sellerId: ObjectId) {
 
 // ---------- Buyer ----------
 
-export function findMyReviews(reviewerId: ObjectId) {
-  return findWithDetails({ reviewerId }, 100);
+export function findMyReviews(reviewerId: ObjectId, limit = 100) {
+  return findWithDetails({ reviewerId }, limit);
 }
 
 export async function createReview(reviewerId: ObjectId, input: CreateReviewInput) {
