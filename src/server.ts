@@ -8,6 +8,7 @@ import { createOrderIndexes } from "./modules/order/order.service.js";
 import { createPaymentIndexes } from "./modules/payment/payment.service.js";
 import { createReviewIndexes } from "./modules/review/review.service.js";
 import { createSellerIndexes } from "./modules/seller/seller.service.js";
+import { createWishlistIndexes } from "./modules/wishlist/wishlist.service.js";
 
 await connectToDatabase();
 await createCategoryIndexes();
@@ -17,6 +18,7 @@ await createOrderIndexes();
 await createPaymentIndexes();
 await createReviewIndexes();
 await createSellerIndexes();
+await createWishlistIndexes();
 
 app.listen(env.port, () => {
   console.log(`Server running at http://localhost:${env.port}`);

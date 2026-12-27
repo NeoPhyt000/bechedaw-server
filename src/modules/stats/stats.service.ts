@@ -4,6 +4,7 @@ import { getFirstDate, getLastMonths, monthOf } from "../../lib/months.js";
 import { findBuyerOrders, findSellerSales } from "../order/order.service.js";
 import { findMyReviews } from "../review/review.service.js";
 import type { User } from "../user/user.types.js";
+import { findWishlist } from "../wishlist/wishlist.service.js";
 
 // All numbers on the dashboards are calculated here with MongoDB aggregation pipelines.
 
@@ -71,16 +72,17 @@ async function getMonthlyOrders(filter: Document) {
 // ---------- Buyer ----------
 
 export async function getBuyerStats(buyer: User) {
-  const [totals, recentOrders, recentReviews] = await Promise.all([
+  const [totals, recentOrders, recentReviews, wishlist] = await Promise.all([
     getOrderTotals({ buyerId: buyer._id }),
     findBuyerOrders(buyer._id, RECENT),
     findMyReviews(buyer._id, RECENT),
+    findWishlist(buyer),
   ]);
 
   return {
     totalOrders: totals.orders,
     totalSpent: totals.revenue,
-    wishlistCount: buyer.wishlist?.length ?? 0,
+    wishlistCount: wishlist.length,
     recentOrders,
     recentReviews,
   };

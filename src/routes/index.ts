@@ -10,6 +10,7 @@ import sellerRoutes from "../modules/seller/seller.routes.js";
 import statsRoutes from "../modules/stats/stats.routes.js";
 import uploadRoutes from "../modules/upload/upload.routes.js";
 import userRoutes from "../modules/user/user.routes.js";
+import wishlistRoutes from "../modules/wishlist/wishlist.routes.js";
 
 const router = Router();
 
@@ -27,6 +28,7 @@ router.use("/payments", paymentRoutes);
 router.use("/reviews", reviewRoutes);
 router.use("/stats", statsRoutes);
 router.use("/notifications", notificationRoutes);
+router.use("/wishlist", wishlistRoutes);
 router.use("/uploads", uploadRoutes);
 router.use("/assistant", assistantRoutes);
 

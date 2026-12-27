@@ -27,6 +27,7 @@ Buying:
 - Order steps: pending, confirmed, shipped, delivered. The seller marks it as shipped and the buyer marks it as delivered after receiving it.
 - An unpaid order can be cancelled from the order page. For a paid order, the buyer can ask for a refund on the order page, and an admin decides.
 - Buyers see orders and payments in their dashboard.
+- The heart on a listing saves it to the wishlist in the dashboard. Buyers get a notification when a saved product gets cheaper.
 
 Selling:
 - Register as a seller, or use "Become a Seller" with a buyer account. An admin must approve the seller first.

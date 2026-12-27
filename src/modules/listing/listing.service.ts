@@ -2,7 +2,7 @@ import { ObjectId, type Filter, type Sort } from "mongodb";
 import { db } from "../../config/db.js";
 import { AppError } from "../../lib/AppError.js";
 import type { Category } from "../category/category.types.js";
-import { notify } from "../notification/notification.service.js";
+import { notify, notifyPriceDrop } from "../notification/notification.service.js";
 import type { User } from "../user/user.types.js";
 import { buildSearchFilter, sortOptions, type SearchQuery } from "./listing.search.js";
 import type { Listing, ListingStatus } from "./listing.types.js";
@@ -160,6 +160,11 @@ export async function updateListing(id: ObjectId, sellerId: ObjectId, input: Upd
     { returnDocument: "after" }
   );
   if (!listing) throw new AppError(409, "This listing was just changed. Refresh and try again.");
+
+  // Only for a live listing. People cannot open one that waits for the admin.
+  if (listing.status === "approved" && listing.price < oldListing.price) {
+    await notifyPriceDrop(listing, oldListing.price);
+  }
   return listing;
 }
 
