@@ -1,4 +1,5 @@
 import { Router } from "express";
+import assistantRoutes from "../modules/assistant/assistant.routes.js";
 import categoryRoutes from "../modules/category/category.routes.js";
 import listingRoutes from "../modules/listing/listing.routes.js";
 import orderRoutes from "../modules/order/order.routes.js";
@@ -25,5 +26,6 @@ router.use("/payments", paymentRoutes);
 router.use("/reviews", reviewRoutes);
 router.use("/stats", statsRoutes);
 router.use("/uploads", uploadRoutes);
+router.use("/assistant", assistantRoutes);
 
 export default router;

@@ -91,6 +91,11 @@ export async function findPublicListing(id: ObjectId) {
   return listing;
 }
 
+// For the AI assistant, which needs a few listings at once.
+export function findPublicListings(ids: ObjectId[]) {
+  return findWithDetails({ _id: { $in: ids }, status: { $in: ["approved", "sold"] } });
+}
+
 export async function addView(id: ObjectId) {
   await listings.updateOne({ _id: id, status: "approved", deletedAt: null }, { $inc: { views: 1 } });
 }

@@ -19,6 +19,7 @@ export const env = {
   authUrl: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+  geminiApiKey: required("GEMINI_API_KEY"),
   imgbbApiKey: required("IMGBB_API_KEY"),
   stripeSecretKey: required("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
