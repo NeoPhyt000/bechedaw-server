@@ -33,6 +33,7 @@ export const auth = betterAuth({
       sellerStatus: { type: "string", input: false, required: false },
       isBanned: { type: "boolean", input: false, defaultValue: false },
       wishlist: { type: "string[]", input: false, defaultValue: [] },
+      cart: { type: "string[]", input: false, defaultValue: [] },
       phone: { type: "string", input: false, required: false },
       address: { type: "string", input: false, required: false },
       businessName: { type: "string", input: false, required: false },

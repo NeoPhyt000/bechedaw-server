@@ -16,12 +16,21 @@ import type { CheckoutInput, PaymentQuery } from "./payment.validation.js";
 const payments = db.collection<Payment>("payments");
 const orders = db.collection<Order>("orders");
 const listings = db.collection<Listing>("listings");
+const users = db.collection<User>("users");
 
 const PAGE_SIZE = 20;
+const MAX_TOTAL = 999_999; // Stripe cannot take one payment above this, in BDT
+
+function addUp(amounts: number[]) {
+  return amounts.reduce((total, amount) => total + amount, 0);
+}
 
 export async function createPaymentIndexes() {
   await payments.createIndex({ transactionId: 1 }, { unique: true });
-  await payments.createIndex({ "gatewayResponse.sessionId": 1 }, { unique: true });
+  // One Stripe page can pay for many orders, but only once for each order.
+  await payments.createIndex({ "gatewayResponse.sessionId": 1, orderId: 1 }, { unique: true });
+  // Before the cart, a Stripe page could have only one order. Remove that old rule if it is still there.
+  await payments.dropIndex("gatewayResponse.sessionId_1").catch(() => {});
   // The database itself refuses a second successful payment for the same order.
   await payments.createIndex(
     { orderId: 1 },
@@ -31,11 +40,26 @@ export async function createPaymentIndexes() {
 
 // ---------- Step 1: the buyer goes to the Stripe page ----------
 
-async function findListingToBuy(listingId: ObjectId, buyer: User) {
-  const listing = await listings.findOne({ _id: listingId, status: "approved", deletedAt: null });
-  if (!listing) throw new AppError(409, "This product is no longer available.");
-  if (listing.sellerId.equals(buyer._id)) throw new AppError(403, "You cannot buy your own product.");
-  return listing;
+async function findListingsToBuy(listingIds: string[], buyer: User) {
+  const ids = listingIds.map((id) => new ObjectId(id));
+  const found = await listings.find({ _id: { $in: ids }, status: "approved", deletedAt: null }).toArray();
+
+  if (found.length < ids.length) {
+    const isCart = ids.length > 1;
+    throw new AppError(
+      409,
+      isCart
+        ? "A product in your cart is no longer available. Please go back to your cart."
+        : "This product is no longer available."
+    );
+  }
+  if (found.some((listing) => listing.sellerId.equals(buyer._id))) {
+    throw new AppError(403, "You cannot buy your own product.");
+  }
+  if (addUp(found.map((listing) => listing.price)) > MAX_TOTAL) {
+    throw new AppError(400, "One payment cannot be more than 999,999 BDT. Remove a product from your cart.");
+  }
+  return found;
 }
 
 // The buyer may have opened the Stripe page before. Close it, so only the newest one can be paid.
@@ -46,8 +70,9 @@ export async function closeOpenPayments(orderId: ObjectId) {
     const session = await stripe.checkout.sessions.retrieve(payment.gatewayResponse.sessionId);
     if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
 
-    const status = await confirmPayment(session.id);
-    if (status !== "failed") throw new AppError(409, "You have already paid for this order.");
+    await confirmPayment(session.id);
+    const savedPayment = await payments.findOne({ _id: payment._id });
+    if (savedPayment?.status !== "failed") throw new AppError(409, "You have already paid for this order.");
   }
 }
 
@@ -80,46 +105,56 @@ async function saveOrder(listing: Listing, buyer: User, input: CheckoutInput) {
   }
 }
 
-// Saves the order and returns the link of the Stripe page.
+// Saves one order for each product and returns the link of one Stripe page for all of them.
 export async function startCheckout(buyer: User, input: CheckoutInput) {
-  const listing = await findListingToBuy(new ObjectId(input.listingId), buyer);
+  const products = await findListingsToBuy(input.listingIds, buyer);
 
-  const oldOrder = await orders.findOne({ buyerId: buyer._id, listingId: listing._id, status: "pending" });
-  if (oldOrder) await closeOpenPayments(oldOrder._id);
+  const oldOrders = await orders
+    .find({ buyerId: buyer._id, listingId: { $in: products.map((listing) => listing._id) }, status: "pending" })
+    .toArray();
+  for (const oldOrder of oldOrders) await closeOpenPayments(oldOrder._id);
 
-  const order = await saveOrder(listing, buyer, input);
-  const transactionId = `BD-${randomUUID().toUpperCase()}`;
+  // The products can have different sellers, so each one gets its own order and its own payment.
+  const newPayments: { orderId: ObjectId; transactionId: string; amount: number }[] = [];
+  for (const listing of products) {
+    const order = await saveOrder(listing, buyer, input);
+    newPayments.push({
+      orderId: order._id,
+      transactionId: `BD-${randomUUID().toUpperCase()}`,
+      amount: order.amount,
+    });
+  }
+
+  const cancelPath = products.length > 1 ? "/checkout" : `/checkout/${products[0]._id}`;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     allowed_payment_method_types: ["card"],
     adaptive_pricing: { enabled: false }, // always show the price in BDT
     customer_email: buyer.email,
-    line_items: [
-      {
-        quantity: 1,
-        price_data: {
-          currency: "bdt",
-          unit_amount: order.amount * 100, // Stripe counts in poisha
-          product_data: { name: listing.title, images: listing.images.slice(0, 1) },
-        },
+    line_items: products.map((listing, index) => ({
+      quantity: 1,
+      price_data: {
+        currency: "bdt",
+        unit_amount: newPayments[index].amount * 100, // Stripe counts in poisha
+        product_data: { name: listing.title, images: listing.images.slice(0, 1) },
       },
-    ],
-    metadata: { orderId: order._id.toString(), transactionId },
+    })),
+    metadata: { transactionIds: newPayments.map((payment) => payment.transactionId).join(",") },
     expires_at: Math.floor(Date.now() / 1000) + 35 * 60, // the Stripe page works for 35 minutes
-    success_url: `${env.clientUrl}/api/v1/payments/callback?orderId=${order._id}&sessionId={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${env.clientUrl}/checkout/${listing._id}`,
+    success_url: `${env.clientUrl}/api/v1/payments/callback?orderId=${newPayments[0].orderId}&sessionId={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${env.clientUrl}${cancelPath}`,
   });
 
-  await payments.insertOne({
-    _id: new ObjectId(),
-    orderId: order._id,
-    transactionId,
-    amount: order.amount,
-    method: "stripe",
-    status: "pending",
-    gatewayResponse: { sessionId: session.id, paymentIntentId: null, paymentStatus: session.payment_status },
-    createdAt: new Date(),
-  });
+  await payments.insertMany(
+    newPayments.map((payment) => ({
+      _id: new ObjectId(),
+      ...payment,
+      method: "stripe" as const,
+      status: "pending" as const,
+      gatewayResponse: { sessionId: session.id, paymentIntentId: null, paymentStatus: session.payment_status },
+      createdAt: new Date(),
+    }))
+  );
 
   return session.url;
 }
@@ -162,6 +197,7 @@ async function completeOrder(payment: Payment, gatewayResponse: Payment["gateway
         return false;
       }
 
+      await users.updateOne({ _id: order.buyerId }, { $pull: { cart: listing._id.toString() } }, options);
       await notify(
         {
           userId: order.sellerId,
@@ -189,7 +225,8 @@ async function completeOrder(payment: Payment, gatewayResponse: Payment["gateway
 async function refundUnavailable(payment: Payment, gatewayResponse: Payment["gatewayResponse"]) {
   // With the same idempotencyKey, Stripe never refunds the same payment twice.
   const refund = await stripe.refunds.create(
-    { payment_intent: gatewayResponse.paymentIntentId! },
+    // The amount matters: the same card payment can also have other products.
+    { payment_intent: gatewayResponse.paymentIntentId!, amount: payment.amount * 100 },
     { idempotencyKey: `refund-${payment.transactionId}` }
   );
 
@@ -213,10 +250,13 @@ function getPaymentIntentId(session: Stripe.Checkout.Session) {
 }
 
 // Asks Stripe about this payment and updates our database. It is safe to run it many times.
+// A payment from the cart has many orders, so one Stripe page can have many of our payments.
 export async function confirmPayment(sessionId: string) {
-  const payment = await payments.findOne({ "gatewayResponse.sessionId": sessionId });
-  if (!payment) throw new AppError(404, "Payment not found.");
-  if (payment.status !== "pending") return payment.status;
+  const allPayments = await payments.find({ "gatewayResponse.sessionId": sessionId }).toArray();
+  if (allPayments.length === 0) throw new AppError(404, "Payment not found.");
+
+  const pendingPayments = allPayments.filter((payment) => payment.status === "pending");
+  if (pendingPayments.length === 0) return;
 
   // Never trust the browser: read the real result from Stripe.
   const session = await stripe.checkout.sessions.retrieve(sessionId);
@@ -227,24 +267,37 @@ export async function confirmPayment(sessionId: string) {
   };
 
   if (session.status === "expired") {
-    await payments.updateOne({ _id: payment._id, status: "pending" }, { $set: { status: "failed", gatewayResponse } });
-    await orders.updateOne(
-      { _id: payment.orderId, status: "pending" },
+    await payments.updateMany(
+      { "gatewayResponse.sessionId": sessionId, status: "pending" },
+      { $set: { status: "failed", gatewayResponse } }
+    );
+    await orders.updateMany(
+      { _id: { $in: pendingPayments.map((payment) => payment.orderId) }, status: "pending" },
       { $set: { paymentStatus: "failed", updatedAt: new Date() } }
     );
-    return "failed";
+    return;
   }
-  if (session.payment_status !== "paid") return "pending";
+  if (session.payment_status !== "paid") return;
 
-  if (session.currency !== "bdt" || session.amount_total !== payment.amount * 100) {
+  const total = addUp(allPayments.map((payment) => payment.amount));
+  if (session.currency !== "bdt" || session.amount_total !== total * 100) {
     throw new AppError(409, "The paid amount does not match the order.");
   }
 
-  const isCompleted = await completeOrder(payment, gatewayResponse);
-  if (!isCompleted) await refundUnavailable(payment, gatewayResponse);
+  // If one product was sold to somebody else first, only the money for that product goes back.
+  for (const payment of pendingPayments) {
+    const isCompleted = await completeOrder(payment, gatewayResponse);
+    if (!isCompleted) await refundUnavailable(payment, gatewayResponse);
+  }
+}
 
-  const savedPayment = await payments.findOne({ _id: payment._id });
-  return savedPayment!.status;
+// All the orders of the newest Stripe page of this order. Without a cart it is only the order itself.
+export async function findOrderIdsPaidTogether(orderId: ObjectId) {
+  const [payment] = await payments.find({ orderId }).sort({ createdAt: -1 }).limit(1).toArray();
+  if (!payment) return [orderId];
+
+  const together = await payments.find({ "gatewayResponse.sessionId": payment.gatewayResponse.sessionId }).toArray();
+  return together.map((item) => item.orderId);
 }
 
 // For a buyer who paid but closed the browser before coming back to our website.
@@ -279,14 +332,15 @@ export async function handleWebhook(body: Buffer, signature: string) {
 
 // ---------- Admin ----------
 
-// Sends the full amount back to the buyer's card, then updates our database.
+// Sends the money for this order back to the buyer's card, then updates our database.
 export async function refundOrder(orderId: ObjectId) {
   const payment = await payments.findOne({ orderId, status: "paid" });
   if (!payment) throw new AppError(409, "This order has no payment to refund.");
 
   // With the same idempotencyKey, Stripe never refunds the same payment twice.
   const refund = await stripe.refunds.create(
-    { payment_intent: payment.gatewayResponse.paymentIntentId! },
+    // The amount matters: the same card payment can also have other orders.
+    { payment_intent: payment.gatewayResponse.paymentIntentId!, amount: payment.amount * 100 },
     { idempotencyKey: `refund-${payment.transactionId}` }
   );
 

@@ -18,6 +18,7 @@ export type User = {
   businessDescription?: string | null;
   isBanned: boolean;
   wishlist: string[];
+  cart?: string[]; // ids of the listings in the cart
   createdAt: Date;
   updatedAt: Date;
 };

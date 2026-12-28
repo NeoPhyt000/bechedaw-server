@@ -2,7 +2,7 @@ import { ObjectId, type Filter } from "mongodb";
 import { db } from "../../config/db.js";
 import { AppError } from "../../lib/AppError.js";
 import { contains } from "../../lib/contains.js";
-import { closeOpenPayments } from "../payment/payment.service.js";
+import { closeOpenPayments, findOrderIdsPaidTogether } from "../payment/payment.service.js";
 import type { User } from "../user/user.types.js";
 import type { Order, OrderStatus } from "./order.types.js";
 import type { OrderQuery } from "./order.validation.js";
@@ -103,6 +103,14 @@ export async function findBuyerOrder(id: ObjectId, buyerId: ObjectId) {
   const [order] = await findWithDetails({ _id: id, buyerId });
   if (!order) throw new AppError(404, "Order not found.");
   return order;
+}
+
+// This order, and the other orders from the same cart payment.
+export async function findOrdersPaidTogether(id: ObjectId, buyerId: ObjectId) {
+  const orderIds = await findOrderIdsPaidTogether(id);
+  const found = await findWithDetails({ _id: { $in: orderIds }, buyerId });
+  if (found.length === 0) throw new AppError(404, "Order not found.");
+  return found;
 }
 
 export function markReceived(id: ObjectId, buyerId: ObjectId) {

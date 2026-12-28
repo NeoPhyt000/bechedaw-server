@@ -15,6 +15,7 @@ const adminOnly = [verifyToken, requireRole("admin")];
 // Orders this person bought
 router.get("/mine", buyerOnly, order.getMyOrders);
 router.get("/mine/:id", buyerOnly, order.getMyOrder);
+router.get("/mine/:id/together", buyerOnly, order.getOrdersPaidTogether);
 router.patch("/mine/:id/delivered", buyerOnly, order.markReceived);
 router.patch("/mine/:id/cancel", buyerOnly, order.cancelOrder);
 router.patch("/mine/:id/refund-request", buyerOnly, validateBody(refundRequestSchema), order.requestRefund);

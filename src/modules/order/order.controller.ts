@@ -18,6 +18,11 @@ export async function getMyOrder(req: Request, res: Response) {
   res.json({ success: true, data: order });
 }
 
+export async function getOrdersPaidTogether(req: Request, res: Response) {
+  const orders = await orderService.findOrdersPaidTogether(toObjectId(req.params.id), req.user!._id);
+  res.json({ success: true, data: orders });
+}
+
 export async function markReceived(req: Request, res: Response) {
   const order = await orderService.markReceived(toObjectId(req.params.id), req.user!._id);
   res.json({ success: true, message: "Order delivered.", data: order });

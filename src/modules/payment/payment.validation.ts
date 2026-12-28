@@ -1,8 +1,14 @@
 import { z } from "zod";
+import { MAX_CART_ITEMS } from "../cart/cart.service.js";
 
 // There is no price here on purpose: the server reads it from the database.
 export const checkoutSchema = z.object({
-  listingId: z.string().regex(/^[0-9a-f]{24}$/i, "Choose a product first"),
+  // One product from "Buy Now", or all the products in the cart.
+  listingIds: z
+    .array(z.string().regex(/^[0-9a-f]{24}$/i, "Choose a product first"), "Choose a product first")
+    .min(1, "Choose a product first")
+    .max(MAX_CART_ITEMS, `You can buy up to ${MAX_CART_ITEMS} products at once`)
+    .refine((ids) => new Set(ids).size === ids.length, "Choose each product only once"),
   shippingAddress: z.object({
     name: z.string().trim().min(2, "Name must be at least 2 characters").max(60, "Name is too long"),
     phone: z

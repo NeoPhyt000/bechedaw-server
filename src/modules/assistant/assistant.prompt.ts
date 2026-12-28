@@ -23,6 +23,7 @@ Conditions:
 
 Buying:
 - Log in, open a listing, press "Buy Now", fill in the delivery address and pay online by card through Stripe. There is no cash on delivery. All prices are in BDT.
+- To buy several products at once, press "Add to Cart" on each listing and pay for all of them together from the cart (10 products and 999,999 BDT at most). Each product becomes its own order, because the sellers can be different.
 - The price on the listing is the final price. The order is confirmed when the payment is verified.
 - Order steps: pending, confirmed, shipped, delivered. The seller marks it as shipped and the buyer marks it as delivered after receiving it.
 - An unpaid order can be cancelled from the order page. For a paid order, the buyer can ask for a refund on the order page, and an admin decides.
