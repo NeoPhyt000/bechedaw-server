@@ -2,6 +2,7 @@ import { toNodeHandler } from "better-auth/node";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { client } from "./config/db.js";
 import { env } from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
@@ -15,6 +16,13 @@ app.set("trust proxy", 1);
 
 app.use(helmet());
 app.use(cors({ origin: env.clientUrl, credentials: true }));
+
+// If the first connection to MongoDB fails, the driver never tries again by itself, and every request fails.
+// connect() repairs that. When the connection is already open, it does nothing.
+app.use(async (req, res, next) => {
+  await client.connect();
+  next();
+});
 
 // BetterAuth reads the request body itself, so it must come before express.json().
 app.all("/api/auth/{*path}", toNodeHandler(auth));
