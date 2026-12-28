@@ -16,7 +16,7 @@ The server keeps the marketplace safe. It checks the role of every user, makes s
 | --- | --- | --- |
 | User (buyer) | buyer@bechedaw.com | Buyer123 |
 | Seller | seller@bechedaw.com | Seller123 |
-| Admin | admin@bechedaw.com | Given in the submission form |
+| Admin | admin@bechedaw.com | Admin@bechedaw123 |
 
 ## Key features
 
